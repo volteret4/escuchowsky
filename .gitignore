@@ -15,3 +15,7 @@ ssl/
 logs
 html_musthear_index.py
 trivy_reports/
+
+# credenciales, también las cifradas
+*encrypted*.env
+.env
