@@ -34,6 +34,6 @@ Se abre en <http://localhost:8752>. Las otras dos se construyen con `Dockerfile.
 
 El `docker-compose.yml` de este repo es el despliegue en producción, con proxy y WAF: no hace falta para probarlo.
 
-## Instalación desde REPEAT-ONE
+## Instalación desde tumtumpa
 
-Este módulo forma parte de [REPEAT-ONE](https://volteret4.github.io/repeat-one-web/), que permite elegir qué módulos instalar: [ver la instalación](https://github.com/volteret4/repeat-one-web#instalación). Allí se llama `escuchowsky`.
+Este módulo forma parte de [tumtumpa](https://volteret4.github.io/tumtumpa-web/), que permite elegir qué módulos instalar: [ver la instalación](https://github.com/volteret4/tumtumpa-web#instalación). Allí se llama `escuchowsky`.
