@@ -27,8 +27,13 @@ cd escuchowsky && docker build -f Dockerfile.musthear -t musthear .
 ```
 
 ```bash
-docker run -d --name musthear --restart unless-stopped -e DB_PATH=/app/db/must_hear.db -e LASTFM_API_KEY=tu_clave -v "$PWD/db:/app/db" -p 8752:5002 musthear
+docker run -d --name musthear --restart unless-stopped -e DB_PATH=/app/db/must_hear.db -v "$PWD/db:/app/db" -p 8752:5002 musthear
 ```
+
+Last.fm solo deja usar su API con cuenta Pro desde diciembre de 2026. Las webs usan
+`lastfm_compat.py` dentro del propio proceso: responde con el JSON de Last.fm pero con datos de
+ListenBrainz (el usuario se busca allí con el mismo nombre), MusicBrainz, Cover Art Archive y
+Wikipedia, sin clave. `LASTFM_API_URL` (y `LASTFM_API_KEY`) apuntan a otro servidor con esa API.
 
 Se abre en <http://localhost:8752>. Las otras dos se construyen con `Dockerfile.escuchowsky` y `Dockerfile.tumtumpa`, y escuchan en el puerto 5001. Tumtumpa Discover no usa la base, y admite `YOUTUBE_API_KEY`.
 
