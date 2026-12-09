@@ -953,7 +953,8 @@ async function lfmGet(method, params, _retries = 4) {
   });
   let r;
   try {
-    r = await fetch("https://ws.audioscrobbler.com/2.0/?" + p);
+    // Last.fm exige Pro desde dic. 2026: el servidor responde con lastfm_compat (misma forma de JSON)
+    r = await fetch(_B + "/api/lfm?" + p);
   } catch (e) {
     // Network error (offline, connection refused) — let _retryFetch handle at loop level
     throw e;

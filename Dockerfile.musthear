@@ -8,6 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY musthear_ignored.yaml .
 COPY app_musthear.py .
 COPY sops_env.py .
+COPY lastfm_compat.py .
 COPY img ./img
 COPY static ./static
 

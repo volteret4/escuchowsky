@@ -96,8 +96,20 @@ def _lfm_image(images: list, size: str = "extralarge") -> str:
     return ""
 
 
+# Last.fm solo deja leer su API con cuenta Pro desde dic. 2026 (error 33). Por defecto se usa
+# lastfm_compat dentro del proceso: misma forma de JSON, con datos de ListenBrainz, MusicBrainz,
+# Cover Art Archive y Wikipedia, sin clave (el usuario de Last.fm se busca en ListenBrainz).
+# LASTFM_API_URL=<url> apunta a otro servidor con la API de Last.fm (el real o un lastfm-compat).
+import lastfm_compat
+LFM_URL = os.environ.get("LASTFM_API_URL", "")
+LFM_COMPAT_MODE = os.environ.get("LASTFM_COMPAT_MODE", "compat")
+
+
 def lfm_get(method: str, params: dict) -> dict:
-    base = "https://ws.audioscrobbler.com/2.0/"
+    if not LFM_URL:
+        return lastfm_compat.call({**params, "method": method, "format": "json",
+                                   "api_key": LFM_API_KEY or ""}, LFM_COMPAT_MODE)
+    base = LFM_URL
     params = {**params, "method": method, "api_key": LFM_API_KEY, "format": "json"}
     url = base + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "musthear/1.0"})
@@ -336,7 +348,7 @@ def api_scrobbles():
     username = request.args.get("user", "").strip()
     if not username:
         return jsonify({"error": "Parámetro 'user' requerido"}), 400
-    if not LFM_API_KEY:
+    if not LFM_API_KEY and LFM_URL:
         return jsonify({"error": "Last.fm API key no configurada"}), 500
 
     def _lfm_paged(method, result_key, uname, extra_params=None):
@@ -484,7 +496,7 @@ def api_scrobbles_since():
     since    = request.args.get("since", "0").strip()
     if not username:
         return jsonify({"error": "Parámetro 'user' requerido"}), 400
-    if not LFM_API_KEY:
+    if not LFM_API_KEY and LFM_URL:
         return jsonify({"error": "Last.fm API key no configurada"}), 500
     try:
         since = int(since)
@@ -571,7 +583,7 @@ def api_scrobbles_update():
     username = request.args.get("user", "").strip()
     if not username:
         return jsonify({"error": "Parámetro 'user' requerido"}), 400
-    if not LFM_API_KEY:
+    if not LFM_API_KEY and LFM_URL:
         return jsonify({"error": "Last.fm API key no configurada"}), 500
 
     known_count = request.args.get("known_count", "0")
@@ -1190,12 +1202,12 @@ def main():
     if not Path(DB_PATH).exists():
         print(f"❌ DB no encontrada: {DB_PATH}")
         raise SystemExit(1)
-    if not LFM_API_KEY:
+    if not LFM_API_KEY and LFM_URL:
         print("⚠  Sin Last.fm API key — las búsquedas fallarán.")
 
     print(f"🎵 musthear → http://{args.host}:{args.port}")
     print(f"🗄  DB: {DB_PATH}")
-    print(f"🔑 Last.fm API key: {'✓' if LFM_API_KEY else '✗ no encontrada'}")
+    print(f"🔑 Last.fm: {LFM_URL or 'lastfm_compat (ListenBrainz/MusicBrainz, sin clave)'}")
 
     app.run(host=args.host, port=args.port, debug=args.debug)
 
