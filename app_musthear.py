@@ -101,6 +101,7 @@ def _lfm_image(images: list, size: str = "extralarge") -> str:
 # Cover Art Archive y Wikipedia, sin clave (el usuario de Last.fm se busca en ListenBrainz).
 # LASTFM_API_URL=<url> apunta a otro servidor con la API de Last.fm (el real o un lastfm-compat).
 import lastfm_compat
+MB_WS = os.environ.get("MB_BASE_URL", "http://127.0.0.1:8800/ws/2")  # mb_proxy (~/gits/pollo/mb_proxy)
 LFM_URL = os.environ.get("LASTFM_API_URL", "")
 LFM_COMPAT_MODE = os.environ.get("LASTFM_COMPAT_MODE", "compat")
 
@@ -154,7 +155,7 @@ def mb_search_release_group(artist: str, album: str) -> dict:
     q = 'artist:"{}" AND release:"{}"'.format(
         artist.replace('"', ''), album.replace('"', '')
     )
-    url = ("https://musicbrainz.org/ws/2/release-group?"
+    url = (MB_WS + "/release-group?"
            + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": "1"}))
     req = urllib.request.Request(url, headers={
         "User-Agent": "musthear/1.0 (https://github.com/HuanPc/escuchowsky)",
