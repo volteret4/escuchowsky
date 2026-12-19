@@ -54,7 +54,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LASTFM_REAL = "https://ws.audioscrobbler.com/2.0/"
-MB = "https://musicbrainz.org/ws/2"
+MB_WS = os.environ.get("MB_BASE_URL", "http://127.0.0.1:8800/ws/2")  # mb_proxy (~/gits/pollo/mb_proxy)
+MB = MB_WS
+MB_LOCAL = MB_WS.rsplit("/ws/2", 1)[0] + "/local"  # índice nombre -> MBID de mb_proxy
 LB = "https://api.listenbrainz.org/1"
 LB_LABS = "https://labs.api.listenbrainz.org"
 CAA = "https://coverartarchive.org"
@@ -332,8 +334,27 @@ def flag(v) -> bool:
 # Resolución de entidades en MusicBrainz
 # --------------------------------------------------------------------------- #
 
+def mb_local(entity: str, name: str, artist: str = "") -> str:
+    """MBID desde el índice local de mb_proxy (BD de los proyectos), sin gastar
+    llamadas a MusicBrainz. "" si no está, es ambiguo o el proxy no tiene /local."""
+    if not name or (entity != "artist" and not artist):
+        return ""
+    params = {"name": name, "local_only": "1"}
+    if artist:
+        params["artist"] = artist
+    url = f"{MB_LOCAL}/{entity}?{urllib.parse.urlencode(params)}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}),
+                                    timeout=10) as r:
+            d = json.load(r)
+    except Exception:
+        return ""
+    return "" if d.get("ambiguous") else (d.get("mbid") or "")
+
+
 def mb_artist(name: str = "", mbid: str = "") -> dict:
     """Artista de MB (lookup completo con tags, géneros y url-rels)."""
+    mbid = mbid or mb_local("artist", name)
     if not mbid:
         res = http(f"{MB}/artist/", {"query": f"artist:{q(name)}", "fmt": "json", "limit": 10},
                    kind="musicbrainz")
@@ -355,7 +376,11 @@ def mb_artist(name: str = "", mbid: str = "") -> dict:
 def mb_release_group(artist: str = "", album: str = "", mbid: str = "") -> tuple[dict, dict]:
     """Devuelve (release_group, release) de MB. mbid puede ser de release o release-group."""
     rg = rel = None
-    if mbid:
+    if not mbid and (mbid := mb_local("release-group", album, artist)):
+        rg = http(f"{MB}/release-group/{mbid}",
+                  {"inc": "tags+genres+url-rels+artist-credits+releases", "fmt": "json"},
+                  kind="musicbrainz")
+    elif mbid:
         try:
             rel = http(f"{MB}/release/{mbid}",
                        {"inc": "recordings+artist-credits+release-groups+labels", "fmt": "json"},
@@ -401,6 +426,7 @@ def mb_release_group(artist: str = "", album: str = "", mbid: str = "") -> tuple
 
 
 def mb_recording(artist: str = "", track: str = "", mbid: str = "") -> dict:
+    mbid = mbid or mb_local("recording", track, artist)
     if mbid:
         return http(f"{MB}/recording/{mbid}",
                     {"inc": "artist-credits+releases+release-groups+tags+genres", "fmt": "json"},

@@ -133,6 +133,28 @@ def api_lfm():
     return jsonify(lfm_get(method, p))
 
 
+_MB_ENTIDADES = {"artist", "release", "release-group", "recording", "label", "work"}
+
+
+@app.route("/api/mb/<entidad>")
+@app.route("/api/mb/<entidad>/<mbid>")
+def api_mb(entidad, mbid=""):
+    """MusicBrainz para discover.js a través de mb_proxy (antes iba directo a musicbrainz.org
+    desde el navegador): solo lecturas de /ws/2/<entidad>[/<mbid>]."""
+    if entidad not in _MB_ENTIDADES or (mbid and not re.fullmatch(r"[0-9a-f-]{36}", mbid)):
+        abort(404)
+    url = f"{MB_WS}/{entidad}" + (f"/{mbid}" if mbid else "") + "?" + \
+        urllib.parse.urlencode({**request.args.to_dict(), "fmt": "json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "escuchowsky/1.0", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return Response(r.read(), status=r.status, mimetype="application/json")
+    except urllib.error.HTTPError as e:
+        return Response(e.read(), status=e.code, mimetype="application/json")
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return jsonify({"error": f"mb_proxy: {e}"}), 502
+
+
 @app.route("/api/config")
 def api_config():
     """Exposes public client configuration (LFM key for direct browser calls)."""

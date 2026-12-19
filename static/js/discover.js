@@ -1018,7 +1018,8 @@ async function mbGet(path) {
   const wait = 1100 - (now - _mbLastCall);
   if (wait > 0) await _sleep(wait);
   _mbLastCall = Date.now();
-  const r = await fetch("https://musicbrainz.org" + path, {
+  // vía el backend (/api/mb → mb_proxy): nunca directo a musicbrainz.org
+  const r = await fetch(_B + "/api/mb" + path.replace(/^\/ws\/2/, ""), {
     headers: { Accept: "application/json" },
   });
   if (!r.ok) throw new Error(`MB HTTP ${r.status}`);
