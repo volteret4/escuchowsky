@@ -173,7 +173,8 @@ def http(url: str, params: dict | None = None, *, kind: str, post: dict | None =
         headers["Authorization"] = f"Token {LB_TOKEN}"
 
     if kind == "musicbrainz":
-        retries = max(retries, 7)  # MB contesta 503 "busy" a menudo; espera total ~1 min
+        timeout = max(timeout, 600)  # mb_proxy: puede esperar turno en la cola
+        retries = max(retries, 3)  # el proxy ya reintenta los 503 de MB con backoff
     espera = 1.0
     for intento in range(retries):
         if kind == "musicbrainz":

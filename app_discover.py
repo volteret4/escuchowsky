@@ -88,7 +88,7 @@ def mb_search_release_group(artist: str, album: str) -> dict:
         "Accept": "application/json",
     })
     try:
-        with urllib.request.urlopen(req, timeout=12) as r:
+        with urllib.request.urlopen(req, timeout=600) as r:
             data = json.loads(r.read())
         rgs = data.get("release-groups", [])
         if rgs:
@@ -147,7 +147,7 @@ def api_mb(entidad, mbid=""):
         urllib.parse.urlencode({**request.args.to_dict(), "fmt": "json"})
     req = urllib.request.Request(url, headers={"User-Agent": "escuchowsky/1.0", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=300) as r:
+        with urllib.request.urlopen(req, timeout=600) as r:
             return Response(r.read(), status=r.status, mimetype="application/json")
     except urllib.error.HTTPError as e:
         return Response(e.read(), status=e.code, mimetype="application/json")

@@ -162,7 +162,7 @@ def mb_search_release_group(artist: str, album: str) -> dict:
         "Accept": "application/json",
     })
     try:
-        with urllib.request.urlopen(req, timeout=12) as r:
+        with urllib.request.urlopen(req, timeout=600) as r:
             data = json.loads(r.read())
         rgs = data.get("release-groups", [])
         if rgs:
