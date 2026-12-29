@@ -2,6 +2,8 @@
 
 Tres webs para descubrir música a partir de lo que escuchas en Last.fm:
 
+**[Instalación](#instalación-individual)** · **[Uso](#uso)** · [Documentación](https://volteret4.github.io/docs/proyectos/escuchowsky/)
+
 - **Escuchowsky**: compara las escuchas de varios usuarios por género.
 - **Musthear**: explora colecciones de discos imprescindibles y te enseña los que aún no has escuchado.
 - **Tumtumpa Discover**: propone música nueva a partir de tus escuchas.
@@ -38,6 +40,14 @@ Wikipedia, sin clave. `LASTFM_API_URL` (y `LASTFM_API_KEY`) apuntan a otro servi
 Se abre en <http://localhost:8752>. Las otras dos se construyen con `Dockerfile.escuchowsky` y `Dockerfile.tumtumpa`, y escuchan en el puerto 5001. Tumtumpa Discover no usa la base, y admite `YOUTUBE_API_KEY`.
 
 El `docker-compose.yml` de este repo es el despliegue en producción, con proxy y WAF: no hace falta para probarlo.
+
+## Uso
+
+**Versión pública de Musthear:** <https://volteret4.github.io/must_hear/>.
+
+- **Musthear** (puerto 8752): elige una colección y escribe tu usuario para ver qué discos te faltan por escuchar.
+- **Escuchowsky** (8751 con tumtumpa): compara las escuchas de varios usuarios por género.
+- **Tumtumpa Discover** (8753 con tumtumpa): escribe tu usuario y te propone música nueva.
 
 ## Instalación desde tumtumpa
 
