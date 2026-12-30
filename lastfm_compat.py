@@ -384,6 +384,7 @@ def con_respaldo(consulta, respaldo: dict | None):
 
 
 def _etiquetas(nombres: list) -> list[dict]:
+    nombres = [n.strip() for x in nombres for n in str(x).split(",") if n.strip()]
     return [{"name": n.lower(), "count": len(nombres) - i} for i, n in enumerate(nombres)]
 
 
@@ -617,6 +618,27 @@ def wiki_from_rels(entity: dict, lang: str) -> dict:
         out.update({"summary": summary, "content": content, "url": url})
         break
     return out
+
+
+LB_SIMILAR_REC_ALGO = "session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30"
+
+
+def m_track_getsimilar(p: dict) -> dict:
+    """Canciones que se escuchan junto a esta, según ListenBrainz."""
+    artist, track = p.get("artist", ""), p.get("track", "")
+    mbid = p.get("mbid") or mb_local("recording", track, artist) or mb_recording(artist, track)["id"]
+    res = http(f"{LB_LABS}/similar-recordings/json",
+               {"recording_mbids": mbid, "algorithm": LB_SIMILAR_REC_ALGO}, kind="lb_similar")
+    res = [r for r in res if isinstance(r, dict) and r.get("recording_mbid") and r["recording_mbid"] != mbid]
+    maximo = max([int(r.get("score") or 0) for r in res] or [1]) or 1
+    pista = [{"name": r.get("recording_name", ""), "mbid": r["recording_mbid"],
+              "match": round(int(r.get("score") or 0) / maximo, 6),
+              "url": url_track(r.get("artist_credit_name", ""), r.get("recording_name", ""), r["recording_mbid"]),
+              "artist": {"name": r.get("artist_credit_name", ""),
+                         "mbid": next(iter(r.get("artist_credit_mbids") or []), ""),
+                         "url": url_artist(r.get("artist_credit_name", ""))},
+              "image": images()} for r in res[:_int(p.get("limit"), 100)]]
+    return {"similartracks": {"track": pista, "@attr": {"artist": artist}}}
 
 
 def bio_lfm(w: dict, url: str) -> dict:
@@ -1122,6 +1144,7 @@ METHODS = {
     "album.gettoptags": m_album_gettoptags,
     "track.getinfo": m_track_getinfo,
     "track.gettoptags": m_track_gettoptags,
+    "track.getsimilar": m_track_getsimilar,
     "user.getinfo": m_user_getinfo,
     "user.gettopartists": m_user_gettopartists,
     "user.gettopalbums": m_user_gettopalbums,
