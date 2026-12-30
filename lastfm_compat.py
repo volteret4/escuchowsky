@@ -710,6 +710,39 @@ def m_artist_getsimilar(p: dict) -> dict:
                                "@attr": {"artist": name}}}
 
 
+def _tops_deezer(artist: str, limit: int) -> list[dict]:
+    """[{name, listeners}] de Deezer (sin clave): ListenBrainz exige token para las más oídas de un artista."""
+    res = http("https://api.deezer.com/search/artist", {"q": artist, "limit": 5}, kind="lb_popularity").get("data") or []
+    a = next((x for x in res if norm(x.get("name", "")) == norm(artist)), None)
+    if not a:
+        return []
+    top = http(f"https://api.deezer.com/artist/{a['id']}/top", {"limit": limit}, kind="lb_popularity").get("data") or []
+    return [{"name": t.get("title_short") or t.get("title", ""), "listeners": t.get("rank") or 0} for t in top]
+
+
+def m_artist_gettoptracks(p: dict) -> dict:
+    artist, limit = p.get("artist", ""), min(_int(p.get("limit"), 50), 100)
+    if _int(p.get("page"), 1) > 1:
+        tops = []
+    else:
+        tops = []
+        if LB_TOKEN:
+            try:
+                res = http(f"{LB}/popularity/top-recordings-for-artist/{mb_artist(artist)['id']}", kind="lb_popularity")
+                tops = [{"name": t.get("recording_name", ""), "mbid": t.get("recording_mbid") or "",
+                         "listeners": t.get("total_user_count") or 0, "playcount": t.get("total_listen_count") or 0}
+                        for t in res or []][:limit]
+            except Exception:
+                tops = []
+        tops = tops or _tops_deezer(artist, limit)
+    pistas = [{"name": t["name"], "playcount": str(t.get("playcount", t["listeners"])), "listeners": str(t["listeners"]),
+               "mbid": t.get("mbid", ""), "url": url_track(artist, t["name"], t.get("mbid", "")), "streamable": "0",
+               "artist": {"name": artist, "mbid": "", "url": url_artist(artist)}, "image": images(),
+               "@attr": {"rank": str(i)}} for i, t in enumerate(tops, 1)]
+    return {"toptracks": {"track": pistas, "@attr": {"artist": artist, "page": "1", "perPage": str(limit),
+                                                     "totalPages": "1", "total": str(len(pistas))}}}
+
+
 def m_artist_search(p: dict) -> dict:
     limit, page = _int(p.get("limit"), 30), _int(p.get("page"), 1)
     res = http(f"{MB}/artist/", {"query": f"artist:{q(p.get('artist', ''))}", "fmt": "json",
@@ -1010,6 +1043,7 @@ def m_user_getlovedtracks(p: dict) -> dict:
                     "date": {"uts": str(ts),
                              "#text": time.strftime("%d %b %Y, %H:%M", time.gmtime(ts))},
                     "artist": {"name": an, "mbid": am, "url": url_artist(an, am)},
+                    "album": {"title": md.get("release_name") or ""},   # Last.fm no lo da; ahorra un track.getInfo por canción
                     "image": images(_caa_lb(mm)),
                     "streamable": {"fulltrack": "0", "#text": "0"}})
     total = int(res.get("total_count") or len(trs))
@@ -1140,6 +1174,7 @@ METHODS = {
     "artist.gettoptags": m_artist_gettoptags,
     "artist.getsimilar": m_artist_getsimilar,
     "artist.search": m_artist_search,
+    "artist.gettoptracks": m_artist_gettoptracks,
     "album.getinfo": m_album_getinfo,
     "album.gettoptags": m_album_gettoptags,
     "track.getinfo": m_track_getinfo,
