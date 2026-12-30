@@ -52,11 +52,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+MB_WS = os.environ.get("MB_BASE_URL", "http://127.0.0.1:8800/ws/2")  # mb_proxy (~/gits/pollo/mb_proxy)
 
 LASTFM_REAL = "https://ws.audioscrobbler.com/2.0/"
-MB_WS = os.environ.get("MB_BASE_URL", "http://127.0.0.1:8800/ws/2")  # mb_proxy (~/gits/pollo/mb_proxy)
 MB = MB_WS
 MB_LOCAL = MB_WS.rsplit("/ws/2", 1)[0] + "/local"  # índice nombre -> MBID de mb_proxy
+ESPERA_MB = float(os.environ.get("LASTFM_COMPAT_ESPERA_MB", "6"))  # s por consulta a MB si hay datos propios
 LB = "https://api.listenbrainz.org/1"
 LB_LABS = "https://labs.api.listenbrainz.org"
 CAA = "https://coverartarchive.org"
@@ -152,6 +153,9 @@ def cache() -> Cache:
     return _cache
 
 
+_prisa = threading.local()
+
+
 def http(url: str, params: dict | None = None, *, kind: str, post: dict | None = None,
          timeout: float = 20, retries: int = 4):
     """GET/POST con caché. Devuelve el JSON decodificado o lanza NotFound."""
@@ -175,6 +179,8 @@ def http(url: str, params: dict | None = None, *, kind: str, post: dict | None =
     if kind == "musicbrainz":
         timeout = max(timeout, 600)  # mb_proxy: puede esperar turno en la cola
         retries = max(retries, 3)  # el proxy ya reintenta los 503 de MB con backoff
+        if getattr(_prisa, "s", None):   # hay datos propios de respaldo: no se espera a MB más que esto
+            timeout, retries = _prisa.s, 1
     espera = 1.0
     for intento in range(retries):
         if kind == "musicbrainz":
@@ -353,7 +359,44 @@ def mb_local(entity: str, name: str, artist: str = "") -> str:
     return "" if d.get("ambiguous") else (d.get("mbid") or "")
 
 
+def propio(que: str, **args) -> dict:
+    """Lo que saben las bases propias (mb_proxy, /local/...); {} si no está. No sale a Internet."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(
+                f"{MB_LOCAL}/{que}?{urllib.parse.urlencode(args)}", headers={"User-Agent": UA}), timeout=5) as r:
+            return json.load(r)
+    except Exception:
+        return {}
+
+
+def con_respaldo(consulta, respaldo: dict | None):
+    """consulta() a MusicBrainz; si falla o tarda más de ESPERA_MB s, respaldo (si lo hay). La petición
+    sigue en la cola de mb_proxy y queda en su caché para la próxima vez."""
+    if not respaldo:
+        return consulta()
+    _prisa.s = ESPERA_MB
+    try:
+        return consulta()
+    except Exception:
+        return respaldo
+    finally:
+        _prisa.s = None
+
+
+def _etiquetas(nombres: list) -> list[dict]:
+    return [{"name": n.lower(), "count": len(nombres) - i} for i, n in enumerate(nombres)]
+
+
 def mb_artist(name: str = "", mbid: str = "") -> dict:
+    d = propio("artista", artist=name) if name else {}
+    e = d.get("enlaces") or {}
+    respaldo = None
+    if d.get("mbid") and not d.get("ambiguo") and (not mbid or mbid == d["mbid"]):
+        respaldo = {"id": d["mbid"], "name": name, "tags": _etiquetas(e.get("etiquetas") or []), "_enlaces": e}
+    return con_respaldo(lambda: _mb_artist(name, mbid), respaldo)
+
+
+def _mb_artist(name: str = "", mbid: str = "") -> dict:
     """Artista de MB (lookup completo con tags, géneros y url-rels)."""
     mbid = mbid or mb_local("artist", name)
     if not mbid:
@@ -375,6 +418,20 @@ def mb_artist(name: str = "", mbid: str = "") -> dict:
 
 
 def mb_release_group(artist: str = "", album: str = "", mbid: str = "") -> tuple[dict, dict]:
+    d = propio("disco", artist=artist, title=album) if artist and album else {}
+    respaldo = None
+    if d.get("release_group") and not d.get("ambiguo") and \
+            (not mbid or mbid in d["release_groups"] or mbid in d["releases"]):
+        am = propio("artista", artist=artist)
+        cred = [{"name": d["artist"], "artist": {"id": am.get("mbid") or "", "name": d["artist"]}}]
+        respaldo = ({"id": d["release_group"], "title": d["title"], "first-release-date": d.get("fecha") or "",
+                     "artist-credit": cred, "tags": _etiquetas(d.get("generos") or []), "_enlaces": d.get("enlaces") or {}},
+                    {"id": next(iter(d["releases"]), ""), "artist-credit": cred,
+                     "media": [{"tracks": [{"title": t} for t in d.get("temas") or []]}]})
+    return con_respaldo(lambda: _mb_release_group(artist, album, mbid), respaldo)
+
+
+def _mb_release_group(artist: str = "", album: str = "", mbid: str = "") -> tuple[dict, dict]:
     """Devuelve (release_group, release) de MB. mbid puede ser de release o release-group."""
     rg = rel = None
     if not mbid and (mbid := mb_local("release-group", album, artist)):
@@ -460,6 +517,13 @@ def mb_recording(artist: str = "", track: str = "", mbid: str = "") -> dict:
                                       next(p for p, x in candidatos if x is c)))
 
 
+def portada_propia(artist: str, title: str) -> dict:
+    """Portada que ya tengan las bases propias (las de coverartarchive no: caa_images da todos los tamaños)."""
+    e = propio("disco", artist=artist, title=title).get("enlaces") or {}
+    url = next((u for u in e.get("portada") or [] if "archive.org" not in u), "")
+    return {s: url for s in SIZES} if url else {}
+
+
 def caa_images(rg_id: str = "", release_id: str = "") -> dict:
     for tipo, i in (("release-group", rg_id), ("release", release_id)):
         if not i:
@@ -503,6 +567,16 @@ def lb_popularity(kind: str, mbids: list[str]) -> dict[str, tuple[int, int]]:
 
 def wiki_from_rels(entity: dict, lang: str) -> dict:
     """{'summary', 'content', 'url', 'image'} a partir de las url-rels de MB."""
+    propios = entity.get("_enlaces") or {}
+    if propios:   # ficha de las bases propias (MusicBrainz no ha contestado)
+        out = {}
+        if propios.get("foto"):
+            out["image"] = {s: propios["foto"][0] for s in SIZES}
+        if propios.get("bio"):
+            texto = re.sub(r"\s*<a [^>]*>.*?</a>.*$|\s*User-contributed text is available.*$", "", propios["bio"][0], flags=re.S).strip()
+            out.update({"summary": texto.split("\n")[0].strip(), "content": texto,
+                        "url": next(iter(propios.get("wikipedia") or propios.get("lastfm") or []), "")})
+        return out
     wikidata = next((r["url"]["resource"] for r in entity.get("relations") or []
                      if r.get("type") == "wikidata" and r.get("url")), "")
     out = {}
@@ -662,7 +736,7 @@ def m_album_getinfo(p: dict) -> dict:
     url = url_album(artist, title, rg["id"])
     album = {
         "name": title, "artist": artist, "mbid": rel.get("id", ""), "url": url,
-        "image": images(caa_images(rg["id"], rel.get("id", ""))),
+        "image": images(portada_propia(artist, title) or caa_images(rg["id"], rel.get("id", ""))),
         "listeners": str(pop[0]), "playcount": str(pop[1]),
         "tags": {"tag": tags_lfm(tags_mb(rg), limit=5)},
         "tracks": {"track": _tracks(rel, artist, am)},
